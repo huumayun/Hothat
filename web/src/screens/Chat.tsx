@@ -104,6 +104,7 @@ export function Chat({
   const [chatInput, setChatInput] = useState<string>('');
   const [mobileChatOpen, setMobileChatOpen] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [videoFitMode, setVideoFitMode] = useState<'contain' | 'cover'>('contain');
   const [reportOpen, setReportOpen] = useState<boolean>(false);
   const [privacyOpen, setPrivacyOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -556,7 +557,7 @@ export function Chat({
         /* ACTIVE CALL / STOPPED WORKSPACE — 12-Col Split Desktop (7/5), Full-Screen Mobile */
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 md:grid md:grid-cols-12 md:gap-3 md:p-3">
           {/* LEFT 7 COLS (Desktop) / FULL-SCREEN (Mobile): Video Stage */}
-          <div className="relative flex min-h-0 flex-1 flex-col gap-2 md:col-span-7 md:grid md:grid-rows-[1.2fr_0.8fr] md:gap-3">
+          <div className="relative flex min-h-0 flex-1 flex-col gap-2 md:col-span-7 md:grid md:grid-rows-2 md:gap-3">
             {/* Stranger Video Card */}
             <div
               data-testid="stranger-video-stage"
@@ -568,7 +569,7 @@ export function Chat({
                   ? { transform: `translateX(${swipeOffsetX}px)` }
                   : undefined
               }
-              className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-3xl border border-white/[0.08] bg-[#101615] transition-transform duration-150"
+              className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-3xl border border-white/[0.08] bg-[#070a09] transition-transform duration-150"
             >
               {status === 'matched' && webrtc.remoteStream ? (
                 <>
@@ -578,7 +579,9 @@ export function Chat({
                     videoRefCallback={(el) => {
                       remoteVideoElRef.current = el;
                     }}
-                    className={`blur-reveal-transition h-full w-full object-cover ${
+                    className={`blur-reveal-transition h-full w-full ${
+                      videoFitMode === 'contain' ? 'object-contain' : 'object-cover'
+                    } ${
                       partnerBlurred ? 'scale-[1.08] blur-[24px]' : 'scale-100 blur-0'
                     }`}
                   />
@@ -639,8 +642,16 @@ export function Chat({
                 ))}
               </div>
 
-              {/* Top-Right Glass Controls: HD/Eco, Match Sound, Re-blur */}
+              {/* Top-Right Glass Controls: Fit/Fill, HD/Eco, Match Sound, Re-blur */}
               <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setVideoFitMode((m) => (m === 'contain' ? 'cover' : 'contain'))}
+                  title="Toggle Video Fit / Fill"
+                  className="rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-bold text-slate-200 backdrop-blur-md transition hover:bg-black/75 active:scale-[0.95]"
+                >
+                  {videoFitMode === 'contain' ? 'Fit' : 'Fill'}
+                </button>
                 <button
                   type="button"
                   onClick={webrtc.toggleEcoMode}
@@ -724,14 +735,16 @@ export function Chat({
             </div>
 
             {/* DESKTOP: Bottom Self Video with Floating Center Glass Mic/Cam/Flip Bar */}
-            <div className="relative hidden overflow-hidden rounded-3xl border border-white/[0.08] bg-[#101615] md:flex md:items-center md:justify-center">
+            <div className="relative hidden overflow-hidden rounded-3xl border border-white/[0.08] bg-[#070a09] md:flex md:items-center md:justify-center">
               {webrtc.localStream && webrtc.camEnabled ? (
                 <StreamVideo
                   stream={webrtc.localStream}
                   muted
                   mirrored
                   testId="local-video-desktop"
-                  className="h-full w-full object-cover"
+                  className={`h-full w-full ${
+                    videoFitMode === 'contain' ? 'object-contain' : 'object-cover'
+                  }`}
                 />
               ) : (
                 <div className="flex flex-col items-center text-slate-500">
