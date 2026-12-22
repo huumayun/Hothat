@@ -126,6 +126,23 @@ export function Gate({ onSessionVerified }: GateProps) {
     setSubmitting(true);
     setErrorMsg(null);
 
+    // On static GitHub Pages preview (when no Cloudflare Worker URL is configured yet),
+    // launch directly into 2-tab WebRTC BroadcastChannel Preview Mode instead of POSTing to Pages (405).
+    if (isStaticPreviewHost()) {
+      onSessionVerified(
+        {
+          sessionToken: `demo-${crypto.randomUUID()}`,
+          clientId: getOrCreateTabClientId(),
+          expiresAt: Date.now() + 3_600_000,
+          demoMode: true,
+        },
+        selectedInterests,
+        hideIpRelayOnly,
+      );
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
