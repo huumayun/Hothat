@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Play,
   ArrowLeft,
+  Home,
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { ReportModal } from '../components/ReportModal';
@@ -674,10 +675,30 @@ export function Chat({
                   <p className="mt-2.5 text-xs">Connecting video...</p>
                 </div>
               ) : (
-                <div className="text-center">
-                  <p data-testid="stopped-indicator" className="text-sm font-bold text-slate-300">
+                <div className="flex flex-col items-center gap-3 px-4 text-center">
+                  <p data-testid="stopped-indicator" className="text-base font-bold text-slate-200">
                     Stopped
                   </p>
+                  <p className="text-xs text-slate-400">কল বন্ধ আছে</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      className="inline-flex items-center gap-1.5 rounded-2xl bg-[#006A4E] px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-emerald-950/50 transition hover:bg-[#007f5d] active:scale-[0.96]"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      Start
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="go-home-btn"
+                      onClick={onExitToGate}
+                      className="inline-flex items-center gap-1.5 rounded-2xl border border-white/15 bg-white/[0.06] px-5 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.12] active:scale-[0.96]"
+                    >
+                      <Home className="h-3.5 w-3.5" />
+                      Home
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -894,7 +915,7 @@ export function Chat({
 
               <div
                 data-testid="chat-messages"
-                className="clean-scroll flex-1 space-y-2 overflow-y-auto p-3.5 text-xs"
+                className="clean-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain touch-pan-y p-3.5 text-xs"
               >
                 {webrtc.messages.length === 0 && (
                   <p className="py-10 text-center text-xs text-slate-500">
@@ -996,9 +1017,14 @@ export function Chat({
 
       {/* MOBILE: Collapsible Slide-Up Chat Drawer */}
       {mobileChatOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm md:hidden">
-          <div className="animate-slide-up-sheet flex h-[62dvh] flex-col rounded-t-3xl border-t border-white/10 bg-[#101615] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+        <div
+          className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm md:hidden"
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
+        >
+          <div className="animate-slide-up-sheet flex h-[62dvh] max-h-[82dvh] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#101615] shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-white">Chat</span>
                 <span className="text-[11px] text-slate-500">সেভ হয় না</span>
@@ -1013,7 +1039,10 @@ export function Chat({
               </button>
             </div>
 
-            <div className="clean-scroll flex-1 space-y-2 overflow-y-auto p-3.5 text-xs">
+            <div
+              className="clean-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain touch-pan-y p-3.5 text-xs"
+              style={{ WebkitOverflowScrolling: 'touch' }}
+            >
               {webrtc.messages.map((m) =>
                 m.sender === 'system' ? (
                   <div key={m.id} className="py-1 text-center text-[11px] text-emerald-400/80">
