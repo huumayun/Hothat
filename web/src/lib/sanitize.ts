@@ -3,7 +3,8 @@ export const MAX_DC_PAYLOAD_BYTES = 2048;
 
 export type DataChannelWireMessage =
   | { type: 'chat'; id: string; text: string; ts: number }
-  | { type: 'typing'; active: boolean };
+  | { type: 'typing'; active: boolean }
+  | { type: 'media'; mic: boolean; cam: boolean };
 
 /**
  * Strips ASCII control characters (except standard space/newline), trims whitespace,
@@ -33,6 +34,14 @@ export function parseDataChannelMessage(raw: unknown): DataChannelWireMessage | 
 
     if (parsed.type === 'typing' && typeof parsed.active === 'boolean') {
       return { type: 'typing', active: parsed.active };
+    }
+
+    if (
+      parsed.type === 'media' &&
+      typeof parsed.mic === 'boolean' &&
+      typeof parsed.cam === 'boolean'
+    ) {
+      return { type: 'media', mic: parsed.mic, cam: parsed.cam };
     }
 
     if (parsed.type === 'chat' && typeof parsed.text === 'string') {

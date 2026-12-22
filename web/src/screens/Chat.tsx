@@ -612,6 +612,26 @@ export function Chat({
                     }`}
                   />
 
+                  {/* Stranger Camera Off Overlay */}
+                  {!partnerBlurred && !webrtc.partnerCamOn && (
+                    <div
+                      data-testid="stranger-cam-off-overlay"
+                      className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0b100f]/95 p-4 text-center"
+                    >
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/[0.07] text-slate-300">
+                        <VideoOff className="h-6 w-6" />
+                      </span>
+                      <p className="mt-3 text-sm font-bold text-white">
+                        {!webrtc.partnerMicOn ? 'Camera & Mic Off' : 'Camera Off'}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {!webrtc.partnerMicOn
+                          ? 'পাশের জনের ক্যামেরা ও মাইক বন্ধ আছে'
+                          : 'পাশের জনের ক্যামেরা বন্ধ আছে'}
+                      </p>
+                    </div>
+                  )}
+
                   {/* Safety Blur Overlay */}
                   {partnerBlurred && (
                     <div
@@ -667,6 +687,15 @@ export function Chat({
                   <span className={`animate-live-dot h-1.5 w-1.5 rounded-full ${statusDotColor}`} />
                   {statusPillLabel}
                 </span>
+                {status === 'matched' && !webrtc.partnerMicOn && (
+                  <span
+                    data-testid="stranger-mic-off-pill"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#F42A41]/90 px-2.5 py-1 text-[10px] font-bold text-white backdrop-blur-md"
+                  >
+                    <MicOff className="h-3 w-3" />
+                    Mic Off
+                  </span>
+                )}
                 {commonInterests.map((tag) => (
                   <span
                     key={tag}

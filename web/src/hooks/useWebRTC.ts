@@ -48,6 +48,12 @@ export function useWebRTC({
   const [relayActive, setRelayActive] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [partnerTyping, setPartnerTyping] = useState<boolean>(false);
+  const [partnerMicOn, setPartnerMicOn] = useState<boolean>(true);
+  const [partnerCamOn, setPartnerCamOn] = useState<boolean>(true);
+  const micEnabledRef = useRef<boolean>(true);
+  micEnabledRef.current = micEnabled;
+  const camEnabledRef = useRef<boolean>(true);
+  camEnabledRef.current = camEnabled;
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -173,6 +179,8 @@ export function useWebRTC({
       window.clearTimeout(typingTimeoutRef.current);
     }
     setPartnerTyping(false);
+    setPartnerMicOn(true);
+    setPartnerCamOn(true);
 
     if (dcRef.current) {
       try {
@@ -212,6 +220,19 @@ export function useWebRTC({
 
   const attachDataChannel = useCallback((channel: RTCDataChannel) => {
     dcRef.current = channel;
+    channel.onopen = () => {
+      try {
+        channel.send(
+          JSON.stringify({
+            type: 'media',
+            mic: micEnabledRef.current,
+            cam: camEnabledRef.current,
+          }),
+        );
+      } catch {
+        // ignore
+      }
+    };
     channel.onmessage = (ev) => {
       // Rate-limit incoming DataChannel messages to defend against peer flooding
       const now = Date.now();
@@ -219,12 +240,18 @@ export function useWebRTC({
         dcRateWindowRef.current = { start: now, count: 0 };
       }
       dcRateWindowRef.current.count += 1;
-      if (dcRateWindowRef.current.count > 10) {
+      if (dcRateWindowRef.current.count > 16) {
         return;
       }
 
       const parsed = parseDataChannelMessage(ev.data);
       if (!parsed) return;
+
+      if (parsed.type === 'media') {
+        setPartnerMicOn(parsed.mic);
+        setPartnerCamOn(parsed.cam);
+        return;
+      }
 
       if (parsed.type === 'typing') {
         setPartnerTyping(parsed.active);
@@ -236,6 +263,8 @@ export function useWebRTC({
       }
 
       setPartnerTyping(false);
+    setPartnerMicOn(true);
+    setPartnerCamOn(true);
       setMessages((prev) => [
         ...prev.slice(-100),
         { id: parsed.id, sender: 'stranger', text: parsed.text, ts: parsed.ts },
@@ -244,6 +273,8 @@ export function useWebRTC({
 
     channel.onclose = () => {
       setPartnerTyping(false);
+    setPartnerMicOn(true);
+    setPartnerCamOn(true);
     };
   }, []);
 
@@ -512,7 +543,16 @@ export function useWebRTC({
     for (const t of tracks) {
       t.enabled = next;
     }
+    micEnabledRef.current = next;
     setMicEnabled(next);
+    const dc = dcRef.current;
+    if (dc && dc.readyState === 'open') {
+      try {
+        dc.send(JSON.stringify({ type: 'media', mic: next, cam: camEnabledRef.current }));
+      } catch {
+        // ignore
+      }
+    }
   }, [micEnabled]);
 
   const toggleCam = useCallback(() => {
@@ -523,7 +563,16 @@ export function useWebRTC({
     for (const t of tracks) {
       t.enabled = next;
     }
+    camEnabledRef.current = next;
     setCamEnabled(next);
+    const dc = dcRef.current;
+    if (dc && dc.readyState === 'open') {
+      try {
+        dc.send(JSON.stringify({ type: 'media', mic: micEnabledRef.current, cam: next }));
+      } catch {
+        // ignore
+      }
+    }
   }, [camEnabled]);
 
   const sendChatMessage = useCallback((rawText: string): boolean => {
@@ -573,6 +622,8 @@ export function useWebRTC({
     messages,
     addSystemMessage,
     partnerTyping,
+    partnerMicOn,
+    partnerCamOn,
     sendChatMessage,
     sendTypingState,
     startAsInitiator,
