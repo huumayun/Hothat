@@ -1,0 +1,20 @@
+name = "hothat-worker"
+main = "src/index.ts"
+compatibility_date = "2025-02-14"
+
+[[durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "MatchmakerDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MatchmakerDO"]
+
+[vars]
+ENFORCE_BD_ONLY = "true"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,https://huumayun.github.io"
+REPORT_BAN_THRESHOLD = "3"
+BAN_DURATION_HOURS = "24"
+DATA_RETENTION_DAYS = "14"
+TURN_TTL_SECONDS = "600"
+MAX_CONNECTIONS_PER_IP = "4"

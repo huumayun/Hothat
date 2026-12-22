@@ -1,0 +1,47 @@
+name: Deploy Cloudflare Worker (Optional)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'worker/**'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-worker:
+    name: Deploy Matchmaker Worker to Cloudflare
+    runs-on: ubuntu-latest
+    env:
+      CF_TOKEN_PRESENT: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - name: Check Cloudflare credentials
+        if: env.CF_TOKEN_PRESENT != 'true'
+        run: |
+          echo "### Cloudflare Deployment Skipped" >> $GITHUB_STEP_SUMMARY
+          echo "Add \`CLOUDFLARE_API_TOKEN\` and \`CLOUDFLARE_ACCOUNT_ID\` in GitHub Repository Secrets to enable automatic Cloudflare Worker deployment." >> $GITHUB_STEP_SUMMARY
+
+      - name: Checkout
+        if: env.CF_TOKEN_PRESENT == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        if: env.CF_TOKEN_PRESENT == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: env.CF_TOKEN_PRESENT == 'true'
+        run: npm ci --ignore-scripts=false
+
+      - name: Deploy Worker & SQLite Durable Object
+        if: env.CF_TOKEN_PRESENT == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker

@@ -1,0 +1,51 @@
+name: CI & E2E Security Suite
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-test:
+    name: Typecheck, Audit, Unit & WebRTC E2E Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts=false
+
+      - name: Supply-chain vulnerability audit (high/critical gate)
+        run: npm audit --audit-level=high
+
+      - name: Strict TypeScript check (Web + Worker)
+        run: npm run typecheck
+
+      - name: Run Unit & SQLite Moderation Security Tests
+        run: npm run test:unit
+
+      - name: Production Frontend Build
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Multi-Tab WebRTC + Cloudflare Worker E2E Tests
+        run: npm run test:e2e

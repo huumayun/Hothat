@@ -1,0 +1,11 @@
+# Local development variables (copy to .dev.vars for local wrangler dev)
+# NEVER commit real production secrets to Git.
+DEV_MODE=true
+ENFORCE_BD_ONLY=false
+IP_HASH_SECRET=local-dev-only-ip-hmac-secret-change-in-prod-32chars
+SESSION_SIGNING_SECRET=local-dev-only-session-hmac-secret-change-in-prod-32chars
+# Optional in local dev: Cloudflare Turnstile secret key
+TURNSTILE_SECRET_KEY=
+# Optional in local dev: Cloudflare Calls TURN credentials
+CF_TURN_KEY_ID=
+CF_TURN_API_TOKEN=

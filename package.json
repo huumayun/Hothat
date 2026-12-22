@@ -1,0 +1,29 @@
+{
+  "name": "hothat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hothat (হঠাৎ) — Privacy-first 18+ Random Video Chat for Bangladesh (WebRTC + Cloudflare Workers & SQLite Durable Objects)",
+  "workspaces": [
+    "web",
+    "worker"
+  ],
+  "scripts": {
+    "dev:worker": "npm --workspace=worker run dev",
+    "dev:web": "npm --workspace=web run dev",
+    "build": "npm --workspace=web run build && npm --workspace=worker run typecheck",
+    "typecheck": "npm --workspace=worker run typecheck && npm --workspace=web run typecheck",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test": "npm run typecheck && npm run test:unit && npm run test:e2e",
+    "security:audit": "npm audit --audit-level=high"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0",
+    "@types/node": "^22.13.0",
+    "typescript": "^5.7.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
