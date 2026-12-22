@@ -268,6 +268,25 @@ export function Chat({
     }
   }, [signaling.connState, signaling.sendSignal, session.clientId, interests]);
 
+  // Self-healing queue heartbeat: prevents any socket from ever stalling in "Finding new stranger..."
+  // when another user is online and available (stays well below 20/min server rate limit).
+  useEffect(() => {
+    if (
+      status !== 'searching' ||
+      leftTransition ||
+      signaling.connState !== 'connected' ||
+      signaling.onlineCount < 2
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (statusRef.current === 'searching') {
+        sendSignalBridgeRef.current({ type: 'join', id: session.clientId, interests });
+      }
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [status, leftTransition, signaling.connState, signaling.onlineCount, session.clientId, interests]);
+
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     desktopChatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
