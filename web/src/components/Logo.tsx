@@ -4,26 +4,36 @@ interface LogoProps {
 }
 
 /**
- * Simple 3-color Hothat (হঠাৎ) brand mark:
- * 1. Emerald (#10B981) — main frame
- * 2. Coral Red (#F43F5E) — live spark dot
- * 3. White (#FFFFFF) — inner geometric video lens / H cut
+ * Finalized 3-color Hothat (হঠাৎ) brand mark:
+ * 1. Emerald Green (#006A4E) — rounded square base
+ * 2. Pure White (#FFFFFF) — two overlapping video frames
+ * 3. BD Red (#F42A41) — center connection spark dot
  */
 export function Logo({ size = 36, className = '' }: LogoProps) {
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox="0 0 40 40"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      aria-label="Hothat Logo"
+      aria-label="Hothat"
       className={className}
     >
-      <rect width="64" height="64" rx="18" fill="#10B981" />
-      <rect x="14" y="20" width="24" height="24" rx="7" fill="#FFFFFF" />
-      <path d="M40 28L51 21.5V42.5L40 36V28Z" fill="#FFFFFF" />
-      <circle cx="26" cy="32" r="5.5" fill="#F43F5E" />
+      <rect width="40" height="40" rx="11" fill="#006A4E" />
+      <rect x="8.5" y="12.5" width="15" height="15" rx="5.5" fill="#FFFFFF" />
+      <rect
+        x="16.5"
+        y="12.5"
+        width="15"
+        height="15"
+        rx="5.5"
+        fill="#FFFFFF"
+        fillOpacity="0.32"
+        stroke="#FFFFFF"
+        strokeWidth="1.6"
+      />
+      <circle cx="20" cy="20" r="3.4" fill="#F42A41" />
     </svg>
   );
 }

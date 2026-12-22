@@ -1,13 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  ShieldCheck,
-  Video,
-  Plus,
-  X,
-  AlertCircle,
-  Lock,
-  Sparkles,
-} from 'lucide-react';
+import { ShieldCheck, Video, Plus, X, AlertCircle } from 'lucide-react';
 import { InAppBrowserBanner } from '../components/InAppBrowserBanner';
 import { PrivacyModal } from '../components/PrivacyModal';
 import { Logo } from '../components/Logo';
@@ -28,7 +20,7 @@ interface GateProps {
   ) => void;
 }
 
-const PRESET_INTERESTS = ['adda', 'cricket', 'music', 'campus', 'movies', 'tech', 'football', 'gaming'];
+const PRESET_INTERESTS = ['cricket', 'music', 'movies', 'coding', 'adda', 'gaming'];
 
 declare global {
   interface Window {
@@ -51,7 +43,6 @@ export function Gate({ onSessionVerified }: GateProps) {
   const [ageAndRulesAccepted, setAgeAndRulesAccepted] = useState(false);
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
   const [customTagInput, setCustomTagInput] = useState('');
-  const [hideIpRelayOnly, setHideIpRelayOnly] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
@@ -113,21 +104,21 @@ export function Gate({ onSessionVerified }: GateProps) {
     });
   };
 
+  const customOnlyTags = selectedInterests.filter((t) => !PRESET_INTERESTS.includes(t));
+
   const handleStart = async () => {
     if (!ageAndRulesAccepted) {
-      setErrorMsg('শুরু করতে ১৮+ বয়স ও নিয়মে টিক দিন।');
+      setErrorMsg('শুরু করতে ১৮+ সম্মতিতে টিক দিন।');
       return;
     }
     if (turnstileSiteKey && !turnstileToken) {
-      setErrorMsg('Bot verification (Turnstile) সম্পন্ন করুন।');
+      setErrorMsg('Bot verification সম্পন্ন করুন।');
       return;
     }
 
     setSubmitting(true);
     setErrorMsg(null);
 
-    // On static GitHub Pages preview (when no Cloudflare Worker URL is configured yet),
-    // launch directly into 2-tab WebRTC BroadcastChannel Preview Mode instead of POSTing to Pages (405).
     if (isStaticPreviewHost()) {
       onSessionVerified(
         {
@@ -137,7 +128,7 @@ export function Gate({ onSessionVerified }: GateProps) {
           demoMode: true,
         },
         selectedInterests,
-        hideIpRelayOnly,
+        false,
       );
       setSubmitting(false);
       return;
@@ -169,108 +160,81 @@ export function Gate({ onSessionVerified }: GateProps) {
           expiresAt?: number;
         };
 
-        if (resp.status === 403 && (errData.reason === 'banned' || errData.error === 'banned')) {
-          const until = errData.expiresAt
-            ? new Date(errData.expiresAt).toLocaleString()
-            : '24 hours';
-          setErrorMsg(
-            `একাধিক রিপোর্টের কারণে আপনার সংযোগ সাময়িকভাবে স্থগিত (${until} পর্যন্ত)।`,
-          );
+        if (resp.status === 403 && errData.error === 'country_restricted') {
+          setErrorMsg('এই সার্ভিসটি শুধুমাত্র বাংলাদেশের জন্য');
           return;
         }
 
-        setErrorMsg(
-          errData.message || 'সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন।',
-        );
+        if (resp.status === 403 && (errData.reason === 'banned' || errData.error === 'banned')) {
+          const until = errData.expiresAt
+            ? new Date(errData.expiresAt).toLocaleString()
+            : '24h';
+          setErrorMsg(`সাময়িক ব্যান — বাকি সময়: ${until}`);
+          return;
+        }
+
+        setErrorMsg(errData.message || 'সার্ভারের সাথে সংযোগ হয়নি। আবার চেষ্টা করুন।');
         return;
       }
 
       const session = (await resp.json()) as SessionInitResponse;
-      onSessionVerified(session, selectedInterests, hideIpRelayOnly);
+      onSessionVerified(session, selectedInterests, false);
     } catch {
-      if (isStaticPreviewHost()) {
-        onSessionVerified(
-          {
-            sessionToken: `demo-${crypto.randomUUID()}`,
-            clientId: getOrCreateTabClientId(),
-            expiresAt: Date.now() + 3_600_000,
-            demoMode: true,
-          },
-          selectedInterests,
-          hideIpRelayOnly,
-        );
-        return;
-      }
-      setErrorMsg('সিগনালিং সার্ভারে সংযোগ হয়নি। Worker চালু আছে কি না দেখুন।');
+      setErrorMsg('সার্ভারে সংযোগ হয়নি। আবার চেষ্টা করুন।');
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#070d0c] px-4 py-5 sm:py-8">
-      {/* Minimal Top Navigation */}
-      <header className="mx-auto flex w-full max-w-lg items-center justify-between">
+    <div className="flex min-h-[100dvh] flex-col bg-[#0B0F0E] text-slate-100">
+      {/* Minimal Shared Header */}
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <Logo size={36} />
-          <div className="flex items-center gap-2">
-            <span className="text-lg font-extrabold tracking-tight text-white">Hothat</span>
-            <span className="rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-400">
-              18+ BD
-            </span>
+          <Logo size={32} />
+          <div className="leading-tight">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-extrabold tracking-tight text-white">Hothat</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+                <span className="animate-live-dot h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                Live
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-400">হঠাৎ কথা • 18+ BD</p>
           </div>
         </div>
 
         <button
           type="button"
           onClick={() => setPrivacyOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:border-emerald-500/40 hover:text-white active:scale-95"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-white active:scale-[0.96]"
         >
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          Rules
+          Rules / Privacy
         </button>
       </header>
 
-      {/* Centered Clean Card */}
-      <main className="mx-auto my-auto flex w-full max-w-lg flex-col gap-4 py-6">
+      {/* Centered Single Gate Card (max-w-sm rounded-3xl) — Zero Scroll on Phones */}
+      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-3 px-4 pb-8">
         <InAppBrowserBanner />
 
-        <div className="animate-fade-in-up rounded-3xl border border-white/10 bg-[#0d1614]/95 p-6 shadow-2xl sm:p-7">
-          {/* Short Hero */}
+        <div className="animate-fade-in-up w-full rounded-3xl border border-white/[0.08] bg-[#101615] p-6 shadow-2xl">
           <div className="text-center">
-            <Logo size={54} className="mx-auto shadow-lg shadow-emerald-950/60 rounded-[15px]" />
-            <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-white">
-              Random Video Chat
-            </h1>
-            <p className="mt-1.5 text-sm text-slate-400">
-              লগইন ছাড়াই বাংলাদেশের নতুন মানুষের সাথে সরাসরি ভিডিও আড্ডা।
-            </p>
-
-            {/* Compact Trust Pills */}
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] font-medium text-slate-300">
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1">
-                <Lock className="h-3 w-3 text-emerald-400" />
-                No Login
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1">
-                <ShieldCheck className="h-3 w-3 text-emerald-400" />
-                Auto Blur
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1">
-                <Sparkles className="h-3 w-3 text-emerald-400" />
-                Zero Record
-              </span>
-            </div>
+            <Logo size={56} className="mx-auto rounded-2xl shadow-lg shadow-emerald-950/60" />
+            <h1 className="mt-4 text-xl font-extrabold tracking-tight text-white">Hothat</h1>
+            <p className="mt-1 text-xs text-slate-400">লগইন নেই • কোনো ভিডিও সেভ হয় না</p>
           </div>
 
-          {/* Optional Interests */}
-          <div className="mt-6">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-300">Interests (Optional)</span>
+          {/* Optional Interests (max 5) — Single Clean Row, No Duplicate Chips */}
+          <div className="mt-5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-slate-300">
+                Interests <span className="font-normal text-slate-500">ঐচ্ছিক</span>
+              </span>
               <span className="text-slate-500">{selectedInterests.length}/5</span>
             </div>
 
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {PRESET_INTERESTS.map((tag) => {
                 const active = selectedInterests.includes(tag);
                 return (
@@ -279,19 +243,30 @@ export function Gate({ onSessionVerified }: GateProps) {
                     type="button"
                     data-testid={`interest-chip-${tag}`}
                     onClick={() => toggleInterest(tag)}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition active:scale-95 ${
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition active:scale-[0.95] ${
                       active
-                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                        : 'border-white/8 bg-white/[0.03] text-slate-300 hover:border-white/20 hover:text-white'
+                        ? 'bg-[#006A4E] text-white'
+                        : 'bg-white/[0.06] text-slate-300 hover:bg-white/[0.12]'
                     }`}
                   >
                     #{tag}
                   </button>
                 );
               })}
+              {customOnlyTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleInterest(tag)}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#006A4E] px-3 py-1 text-xs font-medium text-white transition active:scale-[0.95]"
+                >
+                  #{tag}
+                  <X className="h-3 w-3" />
+                </button>
+              ))}
             </div>
 
-            <div className="mt-2.5 flex gap-2">
+            <div className="mt-2.5 flex gap-1.5">
               <input
                 type="text"
                 value={customTagInput}
@@ -303,58 +278,23 @@ export function Gate({ onSessionVerified }: GateProps) {
                   }
                 }}
                 maxLength={24}
-                placeholder="Custom topic (e.g. dhaka, buet)..."
-                className="flex-1 rounded-xl border border-white/10 bg-black/35 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                placeholder="Add topic..."
+                className="flex-1 rounded-xl border border-white/[0.08] bg-black/30 px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-[#006A4E] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={addCustomInterest}
                 aria-label="Add custom interest"
-                className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10 active:scale-95"
+                className="inline-flex items-center gap-1 rounded-xl bg-white/[0.07] px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.14] active:scale-[0.95]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Add
               </button>
             </div>
-
-            {selectedInterests.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {selectedInterests.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300"
-                  >
-                    #{tag}
-                    <button
-                      type="button"
-                      onClick={() => toggleInterest(tag)}
-                      aria-label={`Remove ${tag}`}
-                      className="text-emerald-300/70 hover:text-white"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
 
-          {/* Subtle Hide IP Toggle */}
-          <label className="mt-4 flex cursor-pointer items-center justify-between rounded-2xl border border-white/8 bg-white/[0.02] px-3.5 py-2.5 text-xs">
-            <span className="flex items-center gap-2 text-slate-300">
-              <Lock className="h-3.5 w-3.5 text-emerald-400" />
-              Hide IP (TURN Relay)
-            </span>
-            <input
-              type="checkbox"
-              checked={hideIpRelayOnly}
-              onChange={(e) => setHideIpRelayOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-white/20 bg-black/50 accent-emerald-500"
-            />
-          </label>
-
-          {/* 18+ Consent */}
-          <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-2xl border border-emerald-500/20 bg-emerald-950/15 p-3.5 text-xs leading-relaxed text-slate-300">
+          {/* Single 18+ Confirmation Row */}
+          <label className="mt-5 flex cursor-pointer items-center gap-2.5 text-xs text-slate-200 select-none">
             <input
               type="checkbox"
               data-testid="age-consent-checkbox"
@@ -363,21 +303,12 @@ export function Gate({ onSessionVerified }: GateProps) {
                 setAgeAndRulesAccepted(e.target.checked);
                 if (e.target.checked) setErrorMsg(null);
               }}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400/50 bg-black/50 accent-emerald-500"
+              className="h-4 w-4 shrink-0 rounded border-white/25 bg-black/40 accent-[#006A4E]"
             />
-            <span>
-              আমি <strong>১৮+</strong> এবং{' '}
-              <button
-                type="button"
-                onClick={() => setPrivacyOpen(true)}
-                className="font-semibold text-emerald-300 underline underline-offset-2"
-              >
-                Rules
-              </button>{' '}
-              মেনে চলব। (সম্মতি ছাড়া ক্যামেরা চালু হবে না।)
-            </span>
+            <span>আমি 18+ এবং সব নিয়ম মানব।</span>
           </label>
 
+          {/* Compact Turnstile */}
           {turnstileSiteKey && (
             <div className="mt-4 flex justify-center">
               <div ref={turnstileContainerRef} />
@@ -388,33 +319,26 @@ export function Gate({ onSessionVerified }: GateProps) {
             <div
               role="alert"
               data-testid="gate-error"
-              className="mt-3.5 flex items-center gap-2 rounded-xl border border-rose-500/35 bg-rose-950/45 px-3.5 py-2.5 text-xs text-rose-200"
+              className="mt-3.5 flex items-center gap-2 rounded-xl bg-[#F42A41]/15 px-3 py-2 text-xs text-rose-200"
             >
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+              <AlertCircle className="h-4 w-4 shrink-0 text-[#F42A41]" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Clean English Primary Button with Icon */}
+          {/* Primary Emerald CTA */}
           <button
             type="button"
             data-testid="start-video-chat-btn"
             disabled={submitting}
             onClick={() => void handleStart()}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#006A4E] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-950/50 transition hover:bg-[#007f5d] active:scale-[0.98] disabled:opacity-50"
           >
             <Video className="h-4 w-4" />
             {submitting ? 'Connecting...' : 'Start Video Chat'}
           </button>
         </div>
       </main>
-
-      <footer className="mx-auto flex w-full max-w-lg items-center justify-between text-[11px] text-slate-500">
-        <span>হঠাৎ · Bangladesh 18+</span>
-        <a href="mailto:safety@hothat.bd" className="transition hover:text-emerald-300">
-          safety@hothat.bd
-        </a>
-      </footer>
 
       <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>

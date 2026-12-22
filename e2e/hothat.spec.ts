@@ -117,13 +117,19 @@ test.describe('Hothat (হঠাৎ) End-to-End WebRTC, Layout & Security Suite'
   test('4. Enforces 24-hour auto-ban after 3 distinct users report an offender', async ({
     browser,
   }) => {
+    const octet = Math.floor(Math.random() * 180) + 40;
+    const offenderIp = `103.108.141.${octet}`;
     const offenderCtx = await browser.newContext();
     const offenderPage = await offenderCtx.newPage();
-    await offenderPage.goto('/?testIp=103.108.140.99');
+    await offenderPage.goto(`/?testIp=${offenderIp}`);
     await offenderPage.getByTestId('age-consent-checkbox').check();
     await offenderPage.getByTestId('start-video-chat-btn').click();
 
-    const reporterIps = ['103.108.140.31', '103.108.140.32', '103.108.140.33'];
+    const reporterIps = [
+      `103.108.142.${octet}`,
+      `103.108.143.${octet}`,
+      `103.108.144.${octet}`,
+    ];
 
     for (const repIp of reporterIps) {
       const repCtx = await browser.newContext();
@@ -138,7 +144,7 @@ test.describe('Hothat (হঠাৎ) End-to-End WebRTC, Layout & Security Suite'
       await repPage.getByTestId('report-reason-nudity').click();
 
       // Wait until the server processes the report (returns report-ack & toast) before closing tab
-      if (repIp === '103.108.140.33') {
+      if (repIp === reporterIps[2]) {
         await expect(repPage.getByText('অটো-ব্যান')).toBeVisible();
       } else {
         await expect(repPage.getByText('রিপোর্ট ও ব্লক')).toBeVisible();
@@ -152,10 +158,10 @@ test.describe('Hothat (হঠাৎ) End-to-End WebRTC, Layout & Security Suite'
     await expect(offenderPage.getByTestId('banned-screen')).toBeVisible();
 
     // Attempting to start a new session from that banned IP must also be rejected with ban error
-    await offenderPage.goto('/?testIp=103.108.140.99');
+    await offenderPage.goto(`/?testIp=${offenderIp}`);
     await offenderPage.getByTestId('age-consent-checkbox').check();
     await offenderPage.getByTestId('start-video-chat-btn').click();
-    await expect(offenderPage.getByTestId('gate-error')).toContainText('স্থগিত');
+    await expect(offenderPage.getByTestId('gate-error')).toContainText('ব্যান');
 
     await offenderCtx.close();
   });

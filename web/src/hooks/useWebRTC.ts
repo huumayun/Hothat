@@ -26,7 +26,8 @@ const FALLBACK_ICE_SERVERS: IceServerConfig[] = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
-const VIDEO_MAX_BITRATE_BPS = 500_000; // ~500 kbps target per plan section 7
+const VIDEO_HD_BITRATE_BPS = 500_000; // ~500 kbps HD mode
+const VIDEO_ECO_BITRATE_BPS = 220_000; // ~220 kbps Eco/Low-Data mode for mobile data & TURN savings
 
 export function useWebRTC({
   sessionToken,
@@ -39,6 +40,10 @@ export function useWebRTC({
   const [mediaError, setMediaError] = useState<string | null>(null);
   const [micEnabled, setMicEnabled] = useState<boolean>(true);
   const [camEnabled, setCamEnabled] = useState<boolean>(true);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [ecoMode, setEcoMode] = useState<boolean>(false);
+  const ecoModeRef = useRef<boolean>(false);
+  ecoModeRef.current = ecoMode;
   const [rtcState, setRtcState] = useState<'idle' | 'connecting' | 'connected' | 'failed'>('idle');
   const [relayActive, setRelayActive] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -242,7 +247,8 @@ export function useWebRTC({
     };
   }, []);
 
-  const capVideoBitrate = useCallback(async (pc: RTCPeerConnection) => {
+  const capVideoBitrate = useCallback(async (pc: RTCPeerConnection, isEco = ecoModeRef.current) => {
+    const targetBitrate = isEco ? VIDEO_ECO_BITRATE_BPS : VIDEO_HD_BITRATE_BPS;
     for (const sender of pc.getSenders()) {
       if (sender.track?.kind === 'video') {
         try {
@@ -250,7 +256,7 @@ export function useWebRTC({
           if (!params.encodings || params.encodings.length === 0) {
             params.encodings = [{}];
           }
-          params.encodings[0].maxBitrate = VIDEO_MAX_BITRATE_BPS;
+          params.encodings[0].maxBitrate = targetBitrate;
           await sender.setParameters(params);
         } catch {
           // Some browsers disallow setParameters before negotiation completes
@@ -258,6 +264,58 @@ export function useWebRTC({
       }
     }
   }, []);
+
+  const toggleEcoMode = useCallback(() => {
+    setEcoMode((prev) => {
+      const next = !prev;
+      ecoModeRef.current = next;
+      if (pcRef.current) {
+        void capVideoBitrate(pcRef.current, next);
+      }
+      return next;
+    });
+  }, [capVideoBitrate]);
+
+  const flipCamera = useCallback(async () => {
+    const nextFacing: 'user' | 'environment' = facingMode === 'user' ? 'environment' : 'user';
+    try {
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 640, max: 960 },
+          height: { ideal: 360, max: 540 },
+          frameRate: { ideal: 24, max: 24 },
+          facingMode: nextFacing,
+        },
+        audio: false,
+      });
+      const newVideoTrack = nextStream.getVideoTracks()[0];
+      if (!newVideoTrack) return;
+
+      const currentStream = localStreamRef.current;
+      if (currentStream) {
+        for (const oldTrack of currentStream.getVideoTracks()) {
+          oldTrack.stop();
+          currentStream.removeTrack(oldTrack);
+        }
+        currentStream.addTrack(newVideoTrack);
+        setLocalStream(new MediaStream(currentStream.getTracks()));
+      } else {
+        localStreamRef.current = nextStream;
+        setLocalStream(nextStream);
+      }
+
+      if (pcRef.current) {
+        const videoSender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video');
+        if (videoSender) {
+          await videoSender.replaceTrack(newVideoTrack);
+        }
+      }
+      setFacingMode(nextFacing);
+      setCamEnabled(true);
+    } catch {
+      // Single-camera desktop or permission denied; keep current stream
+    }
+  }, [facingMode]);
 
   const createPeerConnection = useCallback(
     async (initiator: boolean): Promise<{ pc: RTCPeerConnection; gen: number } | null> => {
@@ -504,8 +562,12 @@ export function useWebRTC({
     retryMedia: acquireMedia,
     micEnabled,
     camEnabled,
+    facingMode,
+    ecoMode,
     toggleMic,
     toggleCam,
+    toggleEcoMode,
+    flipCamera,
     rtcState,
     relayActive,
     messages,

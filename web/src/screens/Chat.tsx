@@ -4,6 +4,7 @@ import {
   MicOff,
   Video as VideoIcon,
   VideoOff,
+  RefreshCcw,
   SkipForward,
   Square,
   Flag,
@@ -13,11 +14,13 @@ import {
   EyeOff,
   ShieldAlert,
   ShieldCheck,
-  Users,
+  Volume2,
+  VolumeX,
+  MessageSquare,
+  X,
   RefreshCw,
-  LogOut,
-  Lock,
   Play,
+  ArrowLeft,
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
 import { ReportModal } from '../components/ReportModal';
@@ -25,6 +28,7 @@ import { PrivacyModal } from '../components/PrivacyModal';
 import { useSignaling } from '../hooks/useSignaling';
 import { useWebRTC } from '../hooks/useWebRTC';
 import { inspectVideoFrameForNsfw } from '../lib/nsfw';
+import { playMatchChime, triggerHapticTap } from '../lib/sound';
 import type {
   ReportReason,
   ServerSignal,
@@ -67,7 +71,7 @@ function StreamVideo({
     }
     if (stream) {
       void el.play().catch(() => {
-        // Autoplay policy handled on user gesture
+        // Autoplay handled on gesture
       });
     }
   }, [stream]);
@@ -98,15 +102,22 @@ export function Chat({
   const [nsfwAlert, setNsfwAlert] = useState<boolean>(false);
   const [commonInterests, setCommonInterests] = useState<string[]>([]);
   const [chatInput, setChatInput] = useState<string>('');
+  const [mobileChatOpen, setMobileChatOpen] = useState<boolean>(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [reportOpen, setReportOpen] = useState<boolean>(false);
   const [privacyOpen, setPrivacyOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
   const [canReportRecent, setCanReportRecent] = useState<boolean>(false);
+  const [swipeOffsetX, setSwipeOffsetX] = useState<number>(0);
 
   const remoteVideoElRef = useRef<HTMLVideoElement | null>(null);
   const nsfwCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
+  const desktopChatBottomRef = useRef<HTMLDivElement | null>(null);
   const lastNextAtRef = useRef<number>(0);
+  const touchStartXRef = useRef<number | null>(null);
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
   const statusRef = useRef<MatchStatus>(status);
   statusRef.current = status;
 
@@ -114,7 +125,7 @@ export function Chat({
     setToast(msg);
     window.setTimeout(() => {
       setToast((curr) => (curr === msg ? null : curr));
-    }, 3200);
+    }, 3000);
   }, []);
 
   const sendSignalBridgeRef = useRef<
@@ -144,6 +155,7 @@ export function Chat({
           setNsfwAlert(false);
           setCanReportRecent(true);
           setCommonInterests(sig.commonInterests || []);
+          playMatchChime(soundEnabledRef.current);
 
           if (sig.initiator) {
             void webrtc.startAsInitiator();
@@ -153,9 +165,9 @@ export function Chat({
 
           const tagNote =
             sig.commonInterests && sig.commonInterests.length > 0
-              ? ` · ${sig.commonInterests.map((t) => `#${t}`).join(' ')}`
+              ? ` • ${sig.commonInterests.map((t) => `#${t}`).join(' ')}`
               : '';
-          webrtc.addSystemMessage(`নতুন একজনের সাথে যুক্ত হয়েছেন${tagNote}`);
+          webrtc.addSystemMessage(`নতুন ম্যাচ${tagNote}`);
           break;
         }
         case 'offer': {
@@ -175,10 +187,11 @@ export function Chat({
           setPartnerBlurred(true);
           setNsfwAlert(false);
           setCommonInterests([]);
+          setMobileChatOpen(false);
 
           if (statusRef.current !== 'stopped') {
             setStatus('searching');
-            showToast('পাশের জন চলে গেছেন — নতুন কাউকে খোঁজা হচ্ছে');
+            showToast('পাশের জন চলে গেছেন');
             sendSignalBridgeRef.current({ type: 'join', id: session.clientId, interests });
           }
           break;
@@ -188,21 +201,18 @@ export function Chat({
           setStatus('stopped');
           setPartnerBlurred(true);
           setNsfwAlert(false);
+          setMobileChatOpen(false);
           break;
         }
         case 'blocked-ack': {
-          showToast('ব্যবহারকারীকে ব্লক করা হয়েছে');
+          showToast('ব্লক করা হয়েছে');
           setStatus('searching');
           sendSignalBridgeRef.current({ type: 'join', id: session.clientId, interests });
           break;
         }
         case 'report-ack': {
           setCanReportRecent(false);
-          showToast(
-            sig.bannedTarget
-              ? 'রিপোর্ট গৃহীত — ব্যবহারকারীকে অটো-ব্যান করা হয়েছে'
-              : 'রিপোর্ট ও ব্লক সম্পন্ন হয়েছে',
-          );
+          showToast(sig.bannedTarget ? 'রিপোর্ট ও অটো-ব্যান সম্পন্ন' : 'রিপোর্ট ও ব্লক সম্পন্ন');
           if (statusRef.current !== 'stopped') {
             setStatus('searching');
             sendSignalBridgeRef.current({ type: 'join', id: session.clientId, interests });
@@ -242,6 +252,7 @@ export function Chat({
 
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    desktopChatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [webrtc.messages, webrtc.partnerTyping]);
 
   useEffect(() => {
@@ -267,13 +278,15 @@ export function Chat({
 
   const handleNext = useCallback(() => {
     const now = Date.now();
-    if (now - lastNextAtRef.current < 650) return;
+    if (now - lastNextAtRef.current < 600) return;
     lastNextAtRef.current = now;
+    triggerHapticTap();
 
     webrtc.closePeerConnection(true);
     setPartnerBlurred(true);
     setNsfwAlert(false);
     setCommonInterests([]);
+    setMobileChatOpen(false);
     setStatus('searching');
     signaling.sendSignal({ type: 'next', interests });
   }, [interests, signaling, webrtc]);
@@ -283,6 +296,7 @@ export function Chat({
     setPartnerBlurred(true);
     setNsfwAlert(false);
     setCommonInterests([]);
+    setMobileChatOpen(false);
     setStatus('stopped');
     signaling.sendSignal({ type: 'stop' });
   }, [signaling, webrtc]);
@@ -292,6 +306,7 @@ export function Chat({
     setPartnerBlurred(true);
     setNsfwAlert(false);
     setCommonInterests([]);
+    setMobileChatOpen(false);
     signaling.sendSignal({ type: 'block' });
   }, [signaling, webrtc]);
 
@@ -302,21 +317,37 @@ export function Chat({
       setPartnerBlurred(true);
       setNsfwAlert(false);
       setCommonInterests([]);
+      setMobileChatOpen(false);
       signaling.sendSignal({ type: 'report', reason });
     },
     [signaling, webrtc],
   );
 
+  // Desktop keyboard shortcuts: Esc = Next, M = Mute, V = Camera
   useEffect(() => {
     const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape' && !reportOpen && !privacyOpen) {
+      if (reportOpen || privacyOpen) return;
+      const target = ev.target as HTMLElement | null;
+      const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+
+      if (ev.key === 'Escape') {
         ev.preventDefault();
         handleNext();
+        return;
+      }
+      if (typing) return;
+
+      if (ev.key.toLowerCase() === 'm') {
+        ev.preventDefault();
+        webrtc.toggleMic();
+      } else if (ev.key.toLowerCase() === 'v') {
+        ev.preventDefault();
+        webrtc.toggleCam();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleNext, privacyOpen, reportOpen]);
+  }, [handleNext, privacyOpen, reportOpen, webrtc]);
 
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
@@ -328,103 +359,127 @@ export function Chat({
     }
   };
 
+  // Mobile swipe-left gesture (>65px skips to Next Stranger)
+  const onTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0].clientX;
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (touchStartXRef.current === null) return;
+    const delta = e.touches[0].clientX - touchStartXRef.current;
+    if (delta < 0) {
+      setSwipeOffsetX(Math.max(-110, delta));
+    }
+  };
+  const onTouchEnd = () => {
+    if (swipeOffsetX < -65) {
+      handleNext();
+    }
+    setSwipeOffsetX(0);
+    touchStartXRef.current = null;
+  };
+
+  const lastChatPreview = [...webrtc.messages]
+    .reverse()
+    .find((m) => m.sender !== 'system');
+
+  const statusPillLabel =
+    signaling.connState === 'disconnected'
+      ? 'Reconnecting...'
+      : status === 'stopped'
+        ? 'Stopped'
+        : webrtc.rtcState === 'connected'
+          ? 'Connected'
+          : 'Connecting...';
+
+  const statusDotColor =
+    signaling.connState === 'disconnected'
+      ? 'bg-amber-400'
+      : status === 'stopped'
+        ? 'bg-slate-400'
+        : 'bg-[#10B981]';
+
+  // Banned Screen
   if (signaling.connState === 'banned' || signaling.banNotice) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[#070d0c] p-4">
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[#0B0F0E] p-4">
         <div
           data-testid="banned-screen"
-          className="animate-fade-in-up w-full max-w-sm rounded-3xl border border-rose-500/35 bg-[#101517] p-7 text-center shadow-2xl"
+          className="animate-fade-in-up w-full max-w-xs rounded-3xl border border-[#F42A41]/35 bg-[#101615] p-6 text-center shadow-2xl"
         >
-          <ShieldAlert className="mx-auto h-11 w-11 text-rose-400" />
-          <h2 className="mt-3 text-lg font-bold text-white">Temporarily Banned</h2>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-            একাধিক রিপোর্টের কারণে আপনার সংযোগ সাময়িকভাবে বন্ধ আছে।
+          <ShieldAlert className="mx-auto h-10 w-10 text-[#F42A41]" />
+          <h2 className="mt-3 text-base font-bold text-white">Temporarily Banned</h2>
+          <p className="mt-1.5 text-xs text-slate-400">
+            বাকি সময়: {signaling.banNotice?.expiresAt ? new Date(signaling.banNotice.expiresAt).toLocaleString() : '24h'}
           </p>
-          {signaling.banNotice?.expiresAt && (
-            <p className="mt-2 text-[11px] font-medium text-rose-300">
-              Until: {new Date(signaling.banNotice.expiresAt).toLocaleString()}
-            </p>
-          )}
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="mt-4 w-full rounded-2xl bg-white/[0.08] py-2.5 text-xs font-semibold text-white transition hover:bg-white/[0.14]"
+          >
+            Rules / Privacy
+          </button>
           <button
             type="button"
             onClick={onExitToGate}
-            className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20"
+            className="mt-2 w-full rounded-2xl py-2 text-xs text-slate-400 hover:text-white"
           >
-            <LogOut className="h-3.5 w-3.5" />
             Back Home
           </button>
         </div>
+        <PrivacyModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
       </div>
     );
   }
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-[#070d0c] text-slate-100">
-      {/* Ultra-Clean Top Bar */}
-      <header className="flex shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#0a1210] px-3 py-2 sm:px-4">
+    <div className="flex h-[100dvh] flex-col bg-[#0B0F0E] text-slate-100">
+      {/* Minimal Shared Header */}
+      <header className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#0B0F0E] px-3 py-2 sm:px-5">
         <div className="flex items-center gap-2.5">
           <Logo size={28} />
-          <span className="text-sm font-extrabold tracking-tight text-white">Hothat</span>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-extrabold tracking-tight text-white">Hothat</span>
+            <div
+              data-testid="online-count-badge"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300"
+            >
+              <span className="animate-live-dot h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+              <span>{signaling.onlineCount}</span>
+            </div>
+            <span className="hidden text-[11px] text-slate-500 sm:inline">হঠাৎ কথা • 18+ BD</span>
+          </div>
           {session.demoMode && (
-            <span className="rounded-md border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+            <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
               Preview
-            </span>
-          )}
-          {webrtc.relayActive && (
-            <span className="hidden items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 sm:inline-flex">
-              <Lock className="h-2.5 w-2.5" />
-              Relay
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <div
-            data-testid="online-count-badge"
-            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-950/40 px-2.5 py-1 text-[11px] font-semibold text-emerald-300"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <Users className="h-3 w-3" />
-            <span>{signaling.onlineCount}</span>
-          </div>
-
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setPrivacyOpen(true)}
             aria-label="Rules and privacy"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white sm:px-2.5 sm:py-1 sm:text-xs"
+            className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-white/[0.1] active:scale-[0.95]"
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
             <span className="hidden sm:inline">Rules</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              handleStop();
-              onExitToGate();
-            }}
-            aria-label="Exit"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 p-1.5 text-slate-300 transition hover:bg-white/10 hover:text-white sm:px-2.5 sm:py-1 sm:text-xs"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Exit</span>
           </button>
         </div>
       </header>
 
-      {/* Camera Permission Error Banner */}
+      {/* Clean Camera/Mic Permission Error Banner (1 line + 1 Retry button) */}
       {webrtc.mediaError && (
         <div
           role="alert"
           data-testid="camera-error-banner"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-950/55 px-4 py-2 text-xs text-rose-100"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-[#F42A41]/30 bg-[#F42A41]/15 px-4 py-2 text-xs text-rose-100"
         >
-          <span>{webrtc.mediaError}</span>
+          <span>ক্যামেরা/মাইক চালু করতে অনুমতি দিন</span>
           <button
             type="button"
             onClick={() => void webrtc.retryMedia()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1 text-[11px] font-bold text-white transition hover:bg-rose-400 active:scale-95"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#F42A41] px-3 py-1 text-[11px] font-bold text-white transition hover:bg-rose-500 active:scale-[0.95]"
           >
             <RefreshCw className="h-3 w-3" />
             Retry
@@ -432,361 +487,512 @@ export function Chat({
         </div>
       )}
 
-      {/* Subtle Floating Toast */}
+      {/* Toast Notification */}
       {toast && (
-        <div className="animate-fade-in-up pointer-events-none fixed left-1/2 top-14 z-40 -translate-x-1/2 rounded-full border border-white/15 bg-[#101c19]/95 px-4 py-1.5 text-xs font-medium text-emerald-200 shadow-xl backdrop-blur">
+        <div className="animate-fade-in-up pointer-events-none fixed left-1/2 top-14 z-40 -translate-x-1/2 rounded-full border border-white/10 bg-[#121917]/95 px-4 py-1.5 text-xs font-medium text-white shadow-xl backdrop-blur-md">
           {toast}
         </div>
       )}
 
-      {/* Main Split Workspace */}
-      <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:gap-3 lg:p-3">
-        {/* Video Column */}
-        <div className="flex min-h-0 flex-[1.25] flex-col gap-2 lg:grid lg:grid-rows-2 lg:gap-3">
-          {/* Stranger Video */}
-          <div
-            data-testid="stranger-video-stage"
-            className="relative flex min-h-[220px] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1211]"
-          >
-            {status === 'matched' && webrtc.remoteStream ? (
-              <>
-                <StreamVideo
-                  stream={webrtc.remoteStream}
-                  testId="remote-video"
-                  videoRefCallback={(el) => {
-                    remoteVideoElRef.current = el;
-                  }}
-                  className={`h-full w-full object-cover transition-all duration-300 ${
-                    partnerBlurred ? 'scale-110 blur-2xl' : 'scale-100 blur-0'
-                  }`}
-                />
+      {/* RADAR SEARCHING STATE */}
+      {status === 'searching' ? (
+        <main className="flex min-h-0 flex-1 items-center justify-center p-4">
+          <div className="animate-fade-in-up flex w-full max-w-sm flex-col items-center rounded-3xl border border-white/[0.08] bg-[#101615] p-6 text-center shadow-2xl">
+            {/* Dual Pulsing Radar Rings (#006A4E + #F42A41) */}
+            <div className="relative flex h-28 w-28 items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="animate-radar-emerald absolute inset-0 rounded-full border-2 border-[#006A4E]"
+              />
+              <span
+                aria-hidden="true"
+                className="animate-radar-red absolute inset-0 rounded-full border-2 border-[#F42A41]"
+              />
+              <Logo size={48} className="relative z-10 rounded-2xl" />
+            </div>
 
-                {partnerBlurred && (
-                  <div
-                    data-testid="blur-shield-overlay"
-                    className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 p-4 text-center backdrop-blur-md transition-opacity"
-                  >
-                    {nsfwAlert && (
-                      <div className="mb-2.5 inline-flex items-center gap-1.5 rounded-full border border-rose-400/50 bg-rose-950/85 px-3 py-1 text-[11px] font-semibold text-rose-200">
-                        <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
-                        AI Safety Blur
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      data-testid="unblur-video-btn"
-                      onClick={() => setPartnerBlurred(false)}
-                      className="inline-flex items-center gap-2 rounded-2xl border border-white/20 bg-black/75 px-4 py-2.5 text-xs font-bold text-white shadow-xl transition hover:border-emerald-400 hover:bg-black/90 active:scale-95"
-                    >
-                      <Eye className="h-4 w-4 text-emerald-400" />
-                      Tap to Reveal
-                    </button>
-                  </div>
-                )}
+            <h2
+              data-testid="searching-indicator"
+              className="mt-4 text-base font-bold text-white"
+            >
+              Finding a stranger...
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              কাউকে না পেলে ২.৫ সেকেন্ড পর র‍্যান্ডম ম্যাচ হবে
+            </p>
 
-                {/* Minimal top-left tag */}
-                <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-lg bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
-                    Stranger
-                  </span>
-                  {commonInterests.map((tag) => (
-                    <span
-                      key={tag}
-                      className="rounded-lg border border-emerald-400/35 bg-emerald-950/75 px-2 py-0.5 text-[11px] font-semibold text-emerald-300"
-                    >
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-
-                {!partnerBlurred && (
-                  <button
-                    type="button"
-                    onClick={() => setPartnerBlurred(true)}
-                    className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-xl bg-black/60 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 backdrop-blur transition hover:bg-black/85 active:scale-95"
-                  >
-                    <EyeOff className="h-3.5 w-3.5" />
-                    Blur
-                  </button>
-                )}
-              </>
-            ) : (
-              <div className="flex flex-col items-center justify-center px-6 text-center">
-                {status === 'searching' ? (
-                  <>
-                    <div className="h-9 w-9 animate-spin rounded-full border-2 border-emerald-500/20 border-t-emerald-400" />
-                    <p
-                      data-testid="searching-indicator"
-                      className="mt-3 text-sm font-semibold text-white"
-                    >
-                      Searching...
-                    </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      {interests.length > 0
-                        ? `${interests.map((t) => `#${t}`).join(' ')} — না মিললে যে কারো সাথে যুক্ত হবে`
-                        : 'নতুন কাউকে খোঁজা হচ্ছে...'}
-                    </p>
-                  </>
-                ) : status === 'matched' ? (
-                  <>
-                    <div className="h-8 w-8 animate-pulse rounded-full bg-emerald-500/25" />
-                    <p className="mt-2.5 text-xs text-slate-300">Connecting video...</p>
-                  </>
-                ) : (
-                  <>
-                    <p
-                      data-testid="stopped-indicator"
-                      className="text-sm font-semibold text-slate-300"
-                    >
-                      Stopped
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      আবার শুরু করতে Start চাপুন
-                    </p>
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* Mobile Floating PiP [You] */}
-            <div className="absolute bottom-2.5 right-2.5 z-20 h-28 w-20 overflow-hidden rounded-xl border border-white/20 bg-black shadow-2xl sm:h-32 sm:w-24 lg:hidden">
+            {/* Compact Mirror Camera Preview */}
+            <div className="relative mt-5 aspect-video w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-black">
               {webrtc.localStream && webrtc.camEnabled ? (
                 <StreamVideo
                   stream={webrtc.localStream}
                   muted
                   mirrored
-                  testId="local-video-mobile"
+                  testId="local-video-desktop"
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center bg-slate-900 text-[10px] text-slate-400">
-                  <VideoOff className="h-4 w-4" />
+                <div className="flex h-full w-full items-center justify-center text-slate-500">
+                  <VideoOff className="h-6 w-6" />
                 </div>
               )}
-              <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white">
-                You
-              </span>
+              <span className="animate-live-dot absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full bg-[#10B981]" />
+              <span className="sr-only" data-testid="local-video-mobile" />
             </div>
 
-            {/* Mobile Mic & Cam Toggles */}
-            <div className="absolute bottom-2.5 left-2.5 z-20 flex gap-1.5 lg:hidden">
-              <button
-                type="button"
-                onClick={webrtc.toggleMic}
-                aria-label="Toggle microphone"
-                className={`rounded-xl p-2 backdrop-blur transition active:scale-95 ${
-                  webrtc.micEnabled ? 'bg-black/65 text-white' : 'bg-rose-600 text-white'
-                }`}
-              >
-                {webrtc.micEnabled ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={webrtc.toggleCam}
-                aria-label="Toggle camera"
-                className={`rounded-xl p-2 backdrop-blur transition active:scale-95 ${
-                  webrtc.camEnabled ? 'bg-black/65 text-white' : 'bg-rose-600 text-white'
-                }`}
-              >
-                {webrtc.camEnabled ? (
-                  <VideoIcon className="h-4 w-4" />
-                ) : (
-                  <VideoOff className="h-4 w-4" />
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                handleStop();
+                onExitToGate();
+              }}
+              className="mt-5 w-full rounded-2xl bg-white/[0.07] py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/[0.13] active:scale-[0.98]"
+            >
+              Cancel
+            </button>
           </div>
+        </main>
+      ) : (
+        /* ACTIVE CALL / STOPPED WORKSPACE — 12-Col Split Desktop (7/5), Full-Screen Mobile */
+        <div className="flex min-h-0 flex-1 flex-col gap-2 p-2 md:grid md:grid-cols-12 md:gap-3 md:p-3">
+          {/* LEFT 7 COLS (Desktop) / FULL-SCREEN (Mobile): Video Stage */}
+          <div className="relative flex min-h-0 flex-1 flex-col gap-2 md:col-span-7 md:grid md:grid-rows-[1.2fr_0.8fr] md:gap-3">
+            {/* Stranger Video Card */}
+            <div
+              data-testid="stranger-video-stage"
+              onTouchStart={onTouchStart}
+              onTouchMove={onTouchMove}
+              onTouchEnd={onTouchEnd}
+              style={
+                swipeOffsetX !== 0
+                  ? { transform: `translateX(${swipeOffsetX}px)` }
+                  : undefined
+              }
+              className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-3xl border border-white/[0.08] bg-[#101615] transition-transform duration-150"
+            >
+              {status === 'matched' && webrtc.remoteStream ? (
+                <>
+                  <StreamVideo
+                    stream={webrtc.remoteStream}
+                    testId="remote-video"
+                    videoRefCallback={(el) => {
+                      remoteVideoElRef.current = el;
+                    }}
+                    className={`blur-reveal-transition h-full w-full object-cover ${
+                      partnerBlurred ? 'scale-[1.08] blur-[24px]' : 'scale-100 blur-0'
+                    }`}
+                  />
 
-          {/* Desktop Local Video Box */}
-          <div className="relative hidden overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1211] lg:flex lg:items-center lg:justify-center">
-            {webrtc.localStream && webrtc.camEnabled ? (
-              <StreamVideo
-                stream={webrtc.localStream}
-                muted
-                mirrored
-                testId="local-video-desktop"
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex flex-col items-center text-slate-500">
-                <VideoOff className="h-7 w-7" />
-                <span className="mt-1.5 text-xs">Camera Off</span>
-              </div>
-            )}
-
-            <div className="absolute left-3 top-3 rounded-lg bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
-              You
-            </div>
-
-            <div className="absolute bottom-3 right-3 flex items-center gap-2">
-              <button
-                type="button"
-                data-testid="toggle-mic-btn"
-                onClick={webrtc.toggleMic}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold backdrop-blur transition active:scale-95 ${
-                  webrtc.micEnabled
-                    ? 'bg-black/65 text-white hover:bg-black/85'
-                    : 'bg-rose-600 text-white hover:bg-rose-500'
-                }`}
-              >
-                {webrtc.micEnabled ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
-                {webrtc.micEnabled ? 'Mic' : 'Muted'}
-              </button>
-              <button
-                type="button"
-                data-testid="toggle-cam-btn"
-                onClick={webrtc.toggleCam}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold backdrop-blur transition active:scale-95 ${
-                  webrtc.camEnabled
-                    ? 'bg-black/65 text-white hover:bg-black/85'
-                    : 'bg-rose-600 text-white hover:bg-rose-500'
-                }`}
-              >
-                {webrtc.camEnabled ? (
-                  <VideoIcon className="h-3.5 w-3.5" />
-                ) : (
-                  <VideoOff className="h-3.5 w-3.5" />
-                )}
-                {webrtc.camEnabled ? 'Cam' : 'Off'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Clean Chat Panel */}
-        <section className="flex min-h-[160px] flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1211]">
-          <div className="flex items-center justify-between border-b border-white/[0.06] px-3.5 py-2">
-            <span className="text-xs font-semibold text-slate-200">Chat</span>
-            <span className="text-[10px] text-slate-500">P2P · Not Saved</span>
-          </div>
-
-          <div
-            data-testid="chat-messages"
-            className="clean-scroll flex-1 space-y-2 overflow-y-auto p-3 text-xs sm:text-sm"
-          >
-            {webrtc.messages.length === 0 && (
-              <p className="py-8 text-center text-xs text-slate-500">
-                {status === 'matched' ? 'হাই বলে কথা শুরু করুন!' : 'যুক্ত হলে এখানে চ্যাট করতে পারবেন'}
-              </p>
-            )}
-
-            {webrtc.messages.map((m) =>
-              m.sender === 'system' ? (
-                <div key={m.id} className="py-1 text-center text-[11px] font-medium text-emerald-300/80">
-                  {m.text}
+                  {/* Safety Blur Overlay */}
+                  {partnerBlurred && (
+                    <div
+                      data-testid="blur-shield-overlay"
+                      className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 p-4 text-center backdrop-blur-md"
+                    >
+                      {nsfwAlert && (
+                        <div className="mb-2 inline-flex items-center gap-1 rounded-full bg-[#F42A41]/90 px-3 py-1 text-[11px] font-bold text-white">
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          AI Safety Blur
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        data-testid="unblur-video-btn"
+                        onClick={() => setPartnerBlurred(false)}
+                        className="flex flex-col items-center gap-2 rounded-3xl border border-white/15 bg-black/60 px-6 py-4 backdrop-blur-md transition hover:bg-black/80 active:scale-[0.95]"
+                      >
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white">
+                          <Eye className="h-5 w-5" />
+                        </span>
+                        <span className="text-sm font-bold text-white">Tap to Unblur</span>
+                        <span className="text-[11px] text-slate-300">নিরাপত্তার জন্য ব্লার করা</span>
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : status === 'matched' ? (
+                <div className="flex flex-col items-center text-slate-300">
+                  <div className="h-7 w-7 animate-spin rounded-full border-2 border-white/15 border-t-[#006A4E]" />
+                  <p className="mt-2.5 text-xs">Connecting video...</p>
                 </div>
               ) : (
-                <div
-                  key={m.id}
-                  className={`animate-fade-in-up flex ${m.sender === 'me' ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`max-w-[82%] break-words rounded-2xl px-3.5 py-2 ${
-                      m.sender === 'me'
-                        ? 'bg-emerald-500 font-medium text-slate-950'
-                        : 'border border-white/10 bg-white/[0.06] text-slate-100'
-                    }`}
-                  >
-                    {m.text}
-                  </div>
+                <div className="text-center">
+                  <p data-testid="stopped-indicator" className="text-sm font-bold text-slate-300">
+                    Stopped
+                  </p>
                 </div>
-              ),
-            )}
+              )}
 
-            {webrtc.partnerTyping && (
-              <div className="text-[11px] italic text-slate-400">Typing...</div>
-            )}
-            <div ref={chatBottomRef} />
+              {/* Top-Left Glass Status Pill */}
+              <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-md">
+                  <span className={`animate-live-dot h-1.5 w-1.5 rounded-full ${statusDotColor}`} />
+                  {statusPillLabel}
+                </span>
+                {commonInterests.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-full bg-[#006A4E]/85 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-md"
+                  >
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+
+              {/* Top-Right Glass Controls: HD/Eco, Match Sound, Re-blur */}
+              <div className="absolute right-3 top-3 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={webrtc.toggleEcoMode}
+                  title="Low-Data Mode"
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-bold backdrop-blur-md transition active:scale-[0.95] ${
+                    webrtc.ecoMode
+                      ? 'bg-[#006A4E] text-white'
+                      : 'bg-black/55 text-slate-200 hover:bg-black/75'
+                  }`}
+                >
+                  {webrtc.ecoMode ? 'Eco' : 'HD'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSoundEnabled((v) => !v)}
+                  aria-label="Toggle match sound"
+                  className="rounded-full bg-black/55 p-1.5 text-slate-200 backdrop-blur-md transition hover:bg-black/75 active:scale-[0.95]"
+                >
+                  {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5 text-slate-400" />}
+                </button>
+                {status === 'matched' && webrtc.remoteStream && !partnerBlurred && (
+                  <button
+                    type="button"
+                    onClick={() => setPartnerBlurred(true)}
+                    aria-label="Re-blur video"
+                    className="rounded-full bg-black/55 p-1.5 text-slate-200 backdrop-blur-md transition hover:bg-black/75 active:scale-[0.95]"
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* MOBILE: Bottom-Left Floating Last Message + Chat Pill + Swipe Hint */}
+              <div className="absolute bottom-3 left-3 right-24 z-20 flex flex-col items-start gap-1.5 md:hidden">
+                {lastChatPreview && !mobileChatOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileChatOpen(true)}
+                    className="max-w-full truncate rounded-full bg-black/60 px-3 py-1 text-[11px] text-slate-100 backdrop-blur-md"
+                  >
+                    {lastChatPreview.text}
+                  </button>
+                )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileChatOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md active:scale-[0.95]"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 text-emerald-400" />
+                    Chat
+                  </button>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-white/65">
+                    <ArrowLeft className="h-3 w-3" />
+                    Swipe left for Next
+                  </span>
+                </div>
+              </div>
+
+              {/* MOBILE: Bottom-Right PiP Self Preview */}
+              <div className="absolute bottom-3 right-3 z-20 h-28 w-20 overflow-hidden rounded-2xl border border-white/20 bg-black shadow-2xl md:hidden">
+                {webrtc.localStream && webrtc.camEnabled ? (
+                  <StreamVideo
+                    stream={webrtc.localStream}
+                    muted
+                    mirrored
+                    testId="local-video-mobile"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-[#101615] text-slate-500">
+                    <VideoOff className="h-4 w-4" />
+                  </div>
+                )}
+                <span
+                  className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${
+                    webrtc.camEnabled ? 'bg-[#10B981]' : 'bg-[#F42A41]'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {/* DESKTOP: Bottom Self Video with Floating Center Glass Mic/Cam/Flip Bar */}
+            <div className="relative hidden overflow-hidden rounded-3xl border border-white/[0.08] bg-[#101615] md:flex md:items-center md:justify-center">
+              {webrtc.localStream && webrtc.camEnabled ? (
+                <StreamVideo
+                  stream={webrtc.localStream}
+                  muted
+                  mirrored
+                  testId="local-video-desktop"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex flex-col items-center text-slate-500">
+                  <VideoOff className="h-7 w-7" />
+                </div>
+              )}
+
+              <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-white/10 bg-black/60 p-1.5 backdrop-blur-md">
+                <button
+                  type="button"
+                  data-testid="toggle-mic-btn"
+                  onClick={webrtc.toggleMic}
+                  title="Mute (M)"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.95] ${
+                    webrtc.micEnabled ? 'text-white hover:bg-white/10' : 'bg-[#F42A41] text-white'
+                  }`}
+                >
+                  {webrtc.micEnabled ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+                  {webrtc.micEnabled ? 'Mic' : 'Muted'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="toggle-cam-btn"
+                  onClick={webrtc.toggleCam}
+                  title="Camera (V)"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.95] ${
+                    webrtc.camEnabled ? 'text-white hover:bg-white/10' : 'bg-[#F42A41] text-white'
+                  }`}
+                >
+                  {webrtc.camEnabled ? (
+                    <VideoIcon className="h-3.5 w-3.5" />
+                  ) : (
+                    <VideoOff className="h-3.5 w-3.5" />
+                  )}
+                  Camera
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void webrtc.flipCamera()}
+                  title="Flip Camera"
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10 active:scale-[0.95]"
+                >
+                  <RefreshCcw className="h-3.5 w-3.5" />
+                  Flip
+                </button>
+              </div>
+            </div>
           </div>
 
-          <form
-            onSubmit={handleSendChat}
-            className="flex items-center gap-2 border-t border-white/[0.06] bg-black/20 p-2"
-          >
-            <input
-              type="text"
-              data-testid="chat-input"
-              disabled={status !== 'matched'}
-              value={chatInput}
-              maxLength={500}
-              onChange={(e) => {
-                setChatInput(e.target.value);
-                webrtc.sendTypingState(e.target.value.length > 0);
-              }}
-              placeholder={status === 'matched' ? 'Type a message...' : 'Waiting for match...'}
-              className="flex-1 rounded-xl border border-white/10 bg-black/35 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none disabled:opacity-45 sm:text-sm"
-            />
-            <button
-              type="submit"
-              data-testid="chat-send-btn"
-              disabled={status !== 'matched' || !chatInput.trim()}
-              aria-label="Send message"
-              className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95 disabled:opacity-40"
+          {/* RIGHT 5 COLS (Desktop): Persistent Clean Chat Panel */}
+          <section className="hidden min-h-0 flex-col overflow-hidden rounded-3xl border border-white/[0.08] bg-[#101615] md:col-span-5 md:flex">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+              <span className="text-xs font-bold text-white">Chat</span>
+              <span className="text-[11px] text-slate-500">সেভ হয় না</span>
+            </div>
+
+            <div
+              data-testid="chat-messages"
+              className="clean-scroll flex-1 space-y-2 overflow-y-auto p-3.5 text-xs"
             >
-              <Send className="h-4 w-4" />
+              {webrtc.messages.length === 0 && (
+                <p className="py-10 text-center text-xs text-slate-500">
+                  {status === 'matched' ? 'Say hi!' : 'Stopped'}
+                </p>
+              )}
+              {webrtc.messages.map((m) =>
+                m.sender === 'system' ? (
+                  <div key={m.id} className="py-1 text-center text-[11px] text-emerald-400/80">
+                    {m.text}
+                  </div>
+                ) : (
+                  <div
+                    key={m.id}
+                    className={`animate-fade-in-up flex ${m.sender === 'me' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[82%] break-words rounded-2xl px-3.5 py-2 ${
+                        m.sender === 'me'
+                          ? 'bg-[#006A4E] font-medium text-white'
+                          : 'bg-white/[0.07] text-slate-100'
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                  </div>
+                ),
+              )}
+              {webrtc.partnerTyping && (
+                <div className="text-[11px] italic text-slate-400">লিখছে...</div>
+              )}
+              <div ref={desktopChatBottomRef} />
+            </div>
+
+            <form
+              onSubmit={handleSendChat}
+              className="flex items-center gap-2 border-t border-white/[0.06] p-2.5"
+            >
+              <input
+                type="text"
+                data-testid="chat-input"
+                disabled={status !== 'matched'}
+                value={chatInput}
+                maxLength={500}
+                onChange={(e) => {
+                  setChatInput(e.target.value);
+                  webrtc.sendTypingState(e.target.value.length > 0);
+                }}
+                placeholder={status === 'matched' ? 'Type a message...' : 'Waiting...'}
+                className="flex-1 rounded-2xl border border-white/[0.08] bg-black/30 px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-[#006A4E] focus:outline-none disabled:opacity-40"
+              />
+              <button
+                type="submit"
+                data-testid="chat-send-btn"
+                disabled={status !== 'matched' || !chatInput.trim()}
+                aria-label="Send"
+                className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#006A4E] text-white transition hover:bg-[#007f5d] active:scale-[0.95] disabled:opacity-40"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {/* MOBILE: Collapsible Slide-Up Chat Drawer */}
+      {mobileChatOpen && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm md:hidden">
+          <div className="animate-slide-up-sheet flex h-[62dvh] flex-col rounded-t-3xl border-t border-white/10 bg-[#101615] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-white">Chat</span>
+                <span className="text-[11px] text-slate-500">সেভ হয় না</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileChatOpen(false)}
+                aria-label="Close chat"
+                className="rounded-full p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="clean-scroll flex-1 space-y-2 overflow-y-auto p-3.5 text-xs">
+              {webrtc.messages.map((m) =>
+                m.sender === 'system' ? (
+                  <div key={m.id} className="py-1 text-center text-[11px] text-emerald-400/80">
+                    {m.text}
+                  </div>
+                ) : (
+                  <div
+                    key={m.id}
+                    className={`animate-fade-in-up flex ${m.sender === 'me' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[82%] break-words rounded-2xl px-3.5 py-2 ${
+                        m.sender === 'me'
+                          ? 'bg-[#006A4E] font-medium text-white'
+                          : 'bg-white/[0.07] text-slate-100'
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                  </div>
+                ),
+              )}
+              {webrtc.partnerTyping && (
+                <div className="text-[11px] italic text-slate-400">লিখছে...</div>
+              )}
+              <div ref={chatBottomRef} />
+            </div>
+
+            <form
+              onSubmit={handleSendChat}
+              className="flex items-center gap-2 border-t border-white/[0.06] p-3"
+            >
+              <input
+                type="text"
+                disabled={status !== 'matched'}
+                value={chatInput}
+                maxLength={500}
+                onChange={(e) => {
+                  setChatInput(e.target.value);
+                  webrtc.sendTypingState(e.target.value.length > 0);
+                }}
+                placeholder="Type a message..."
+                className="flex-1 rounded-2xl border border-white/[0.08] bg-black/30 px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#006A4E] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={status !== 'matched' || !chatInput.trim()}
+                aria-label="Send"
+                className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#006A4E] text-white active:scale-[0.95] disabled:opacity-40"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Thumb-Zone Action Bar (only visible during matched/stopped) */}
+      {status !== 'searching' && (
+        <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0B0F0E] px-3 py-2.5 sm:px-5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="stop-btn"
+              disabled={status === 'stopped'}
+              onClick={handleStop}
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-white/[0.12] px-4 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.07] active:scale-[0.96] disabled:opacity-35"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              Stop
             </button>
-          </form>
-        </section>
-      </div>
 
-      {/* Crisp English Action Bar with Icons */}
-      <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-white/[0.07] bg-[#0a1210] px-3 py-2.5 sm:px-4">
-        <div className="flex flex-1 items-center gap-2 sm:flex-initial">
-          <button
-            type="button"
-            data-testid="stop-btn"
-            disabled={status === 'stopped'}
-            onClick={handleStop}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/10 active:scale-95 disabled:opacity-35 sm:px-5"
-          >
-            <Square className="h-3.5 w-3.5 fill-current" />
-            Stop
-          </button>
+            <button
+              type="button"
+              data-testid="next-btn"
+              onClick={handleNext}
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#006A4E] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-emerald-950/50 transition hover:bg-[#007f5d] active:scale-[0.96]"
+            >
+              {status === 'stopped' ? (
+                <>
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  Start
+                </>
+              ) : (
+                <>
+                  <SkipForward className="h-3.5 w-3.5 fill-current" />
+                  Next
+                </>
+              )}
+            </button>
+          </div>
 
-          <button
-            type="button"
-            data-testid="next-btn"
-            onClick={handleNext}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-95 sm:flex-initial sm:px-8 sm:text-sm"
-          >
-            {status === 'stopped' ? (
-              <>
-                <Play className="h-4 w-4 fill-current" />
-                Start
-              </>
-            ) : (
-              <>
-                <SkipForward className="h-4 w-4 fill-current" />
-                Next
-              </>
-            )}
-          </button>
-        </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="block-btn"
+              disabled={status !== 'matched' && !canReportRecent}
+              onClick={handleBlock}
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-white/[0.12] px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.07] active:scale-[0.96] disabled:opacity-30"
+            >
+              <Ban className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Block</span>
+            </button>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            data-testid="block-btn"
-            disabled={status !== 'matched' && !canReportRecent}
-            onClick={handleBlock}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/20 active:scale-95 disabled:opacity-30"
-          >
-            <Ban className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Block</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="report-btn"
-            disabled={status !== 'matched' && !canReportRecent}
-            onClick={() => setReportOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/15 px-3.5 py-2.5 text-xs font-bold text-rose-200 transition hover:bg-rose-500/25 active:scale-95 disabled:opacity-30 sm:px-4"
-          >
-            <Flag className="h-3.5 w-3.5" />
-            Report
-          </button>
-        </div>
-      </footer>
+            <button
+              type="button"
+              data-testid="report-btn"
+              disabled={status !== 'matched' && !canReportRecent}
+              onClick={() => setReportOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#F42A41] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-rose-500 active:scale-[0.96] disabled:opacity-30"
+            >
+              <Flag className="h-3.5 w-3.5" />
+              Report
+            </button>
+          </div>
+        </footer>
+      )}
 
       <ReportModal
         open={reportOpen}

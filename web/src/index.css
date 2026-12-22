@@ -2,12 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @layer base {
   html,
   body,
   #root {
     height: 100%;
     overflow-x: hidden;
+    background-color: #0b0f0e;
+    color: #f1f5f9;
+    font-family: 'Inter', 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -23,7 +30,7 @@
   transform: scaleX(-1);
 }
 
-/* Subtle minimalist scrollbars */
+/* Minimal dark scrollbars */
 .clean-scroll::-webkit-scrollbar {
   width: 5px;
 }
@@ -38,13 +45,13 @@
 }
 
 .clean-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.35);
+  background: rgba(0, 106, 78, 0.55);
 }
 
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -52,6 +59,72 @@
   }
 }
 
+@keyframes slideUpSheet {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes radarPulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes liveDot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.82);
+  }
+}
+
 .animate-fade-in-up {
-  animation: fadeInUp 0.22s ease-out both;
+  animation: fadeInUp 240ms var(--ease-smooth) both;
+}
+
+.animate-slide-up-sheet {
+  animation: slideUpSheet 240ms var(--ease-smooth) both;
+}
+
+.animate-radar-emerald {
+  animation: radarPulse 2s var(--ease-smooth) infinite;
+}
+
+.animate-radar-red {
+  animation: radarPulse 2s var(--ease-smooth) 1s infinite;
+}
+
+.animate-live-dot {
+  animation: liveDot 1.8s ease-in-out infinite;
+}
+
+.blur-reveal-transition {
+  transition: filter 240ms var(--ease-smooth), transform 240ms var(--ease-smooth);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up,
+  .animate-slide-up-sheet,
+  .animate-radar-emerald,
+  .animate-radar-red,
+  .animate-live-dot {
+    animation: none !important;
+  }
+
+  .blur-reveal-transition {
+    transition: none !important;
+  }
 }
