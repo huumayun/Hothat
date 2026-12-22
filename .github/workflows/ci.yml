@@ -47,5 +47,8 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      - name: Configure local dev variables for isolated CI Worker
+        run: cp worker/.dev.vars.example worker/.dev.vars
+
       - name: Run Multi-Tab WebRTC + Cloudflare Worker E2E Tests
         run: npm run test:e2e
