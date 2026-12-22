@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Gate } from './screens/Gate';
 import { Chat } from './screens/Chat';
 import type { SessionInitResponse } from './lib/protocol';
@@ -34,26 +34,37 @@ function loadSavedSession(): ActiveSessionState | null {
 export function App() {
   const [active, setActive] = useState<ActiveSessionState | null>(() => loadSavedSession());
 
-  useEffect(() => {
+  const handleSessionVerified = (
+    session: SessionInitResponse,
+    interests: string[],
+    hideIpRelayOnly: boolean,
+  ) => {
+    const next: ActiveSessionState = { session, interests, hideIpRelayOnly };
     try {
-      if (active) {
-        window.sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(active));
-      } else {
-        window.sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+      window.sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(next));
+      if (window.location.hash !== '#chat') {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#chat`);
       }
     } catch {
-      // Ignore storage errors in private mode
+      // Ignore storage errors in restricted private contexts
     }
-  }, [active]);
+    setActive(next);
+  };
+
+  const handleExitToGate = () => {
+    try {
+      window.sessionStorage.removeItem(ACTIVE_SESSION_KEY);
+      if (window.location.hash === '#chat') {
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    setActive(null);
+  };
 
   if (!active) {
-    return (
-      <Gate
-        onSessionVerified={(session, interests, hideIpRelayOnly) =>
-          setActive({ session, interests, hideIpRelayOnly })
-        }
-      />
-    );
+    return <Gate onSessionVerified={handleSessionVerified} />;
   }
 
   return (
@@ -61,7 +72,7 @@ export function App() {
       session={active.session}
       interests={active.interests}
       hideIpRelayOnly={active.hideIpRelayOnly}
-      onExitToGate={() => setActive(null)}
+      onExitToGate={handleExitToGate}
     />
   );
 }
