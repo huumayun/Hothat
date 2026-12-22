@@ -104,7 +104,7 @@ export function Chat({
   const [chatInput, setChatInput] = useState<string>('');
   const [mobileChatOpen, setMobileChatOpen] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [videoFitMode, setVideoFitMode] = useState<'contain' | 'cover'>('contain');
+  const [frameRatio, setFrameRatio] = useState<'1:1' | '3:4'>('1:1');
   const [reportOpen, setReportOpen] = useState<boolean>(false);
   const [privacyOpen, setPrivacyOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -573,18 +573,22 @@ export function Chat({
             >
               {status === 'matched' && webrtc.remoteStream ? (
                 <>
-                  <StreamVideo
-                    stream={webrtc.remoteStream}
-                    testId="remote-video"
-                    videoRefCallback={(el) => {
-                      remoteVideoElRef.current = el;
-                    }}
-                    className={`blur-reveal-transition h-full w-full ${
-                      videoFitMode === 'contain' ? 'object-contain' : 'object-cover'
-                    } ${
-                      partnerBlurred ? 'scale-[1.08] blur-[24px]' : 'scale-100 blur-0'
+                  <div
+                    className={`relative h-full max-h-full max-w-full overflow-hidden rounded-2xl bg-black ${
+                      frameRatio === '1:1' ? 'aspect-square' : 'aspect-[3/4]'
                     }`}
-                  />
+                  >
+                    <StreamVideo
+                      stream={webrtc.remoteStream}
+                      testId="remote-video"
+                      videoRefCallback={(el) => {
+                        remoteVideoElRef.current = el;
+                      }}
+                      className={`blur-reveal-transition h-full w-full object-cover ${
+                        partnerBlurred ? 'scale-[1.08] blur-[24px]' : 'scale-100 blur-0'
+                      }`}
+                    />
+                  </div>
 
                   {/* Safety Blur Overlay */}
                   {partnerBlurred && (
@@ -642,15 +646,15 @@ export function Chat({
                 ))}
               </div>
 
-              {/* Top-Right Glass Controls: Fit/Fill, HD/Eco, Match Sound, Re-blur */}
+              {/* Top-Right Glass Controls: Frame Ratio (1:1 / 3:4), HD/Eco, Match Sound, Re-blur */}
               <div className="absolute right-3 top-3 flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setVideoFitMode((m) => (m === 'contain' ? 'cover' : 'contain'))}
-                  title="Toggle Video Fit / Fill"
+                  onClick={() => setFrameRatio((r) => (r === '1:1' ? '3:4' : '1:1'))}
+                  title="Switch Video Frame Ratio"
                   className="rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-bold text-slate-200 backdrop-blur-md transition hover:bg-black/75 active:scale-[0.95]"
                 >
-                  {videoFitMode === 'contain' ? 'Fit' : 'Fill'}
+                  {frameRatio}
                 </button>
                 <button
                   type="button"
@@ -712,7 +716,11 @@ export function Chat({
               </div>
 
               {/* MOBILE: Bottom-Right PiP Self Preview */}
-              <div className="absolute bottom-3 right-3 z-20 h-28 w-20 overflow-hidden rounded-2xl border border-white/20 bg-black shadow-2xl md:hidden">
+              <div
+                className={`absolute bottom-3 right-3 z-20 overflow-hidden rounded-2xl border border-white/20 bg-black shadow-2xl md:hidden ${
+                  frameRatio === '1:1' ? 'h-24 w-24' : 'h-28 w-20'
+                }`}
+              >
                 {webrtc.localStream && webrtc.camEnabled ? (
                   <StreamVideo
                     stream={webrtc.localStream}
@@ -737,15 +745,19 @@ export function Chat({
             {/* DESKTOP: Bottom Self Video with Floating Center Glass Mic/Cam/Flip Bar */}
             <div className="relative hidden overflow-hidden rounded-3xl border border-white/[0.08] bg-[#070a09] md:flex md:items-center md:justify-center">
               {webrtc.localStream && webrtc.camEnabled ? (
-                <StreamVideo
-                  stream={webrtc.localStream}
-                  muted
-                  mirrored
-                  testId="local-video-desktop"
-                  className={`h-full w-full ${
-                    videoFitMode === 'contain' ? 'object-contain' : 'object-cover'
+                <div
+                  className={`relative h-full max-h-full max-w-full overflow-hidden rounded-2xl bg-black ${
+                    frameRatio === '1:1' ? 'aspect-square' : 'aspect-[3/4]'
                   }`}
-                />
+                >
+                  <StreamVideo
+                    stream={webrtc.localStream}
+                    muted
+                    mirrored
+                    testId="local-video-desktop"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
               ) : (
                 <div className="flex flex-col items-center text-slate-500">
                   <VideoOff className="h-7 w-7" />
