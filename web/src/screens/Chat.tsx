@@ -98,7 +98,16 @@ export function Chat({
   onExitToGate,
 }: ChatProps) {
   const [status, setStatus] = useState<MatchStatus>('searching');
-  const [partnerBlurred, setPartnerBlurred] = useState<boolean>(true);
+  const [autoUnblur, setAutoUnblur] = useState<boolean>(() => {
+    try {
+      return window.sessionStorage.getItem('hothat_auto_unblur') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [partnerBlurred, setPartnerBlurred] = useState<boolean>(!autoUnblur);
+  const autoUnblurRef = useRef<boolean>(autoUnblur);
+  autoUnblurRef.current = autoUnblur;
   const [nsfwAlert, setNsfwAlert] = useState<boolean>(false);
   const [commonInterests, setCommonInterests] = useState<string[]>([]);
   const [chatInput, setChatInput] = useState<string>('');
@@ -146,13 +155,13 @@ export function Chat({
         case 'queued': {
           setStatus('searching');
           setCommonInterests([]);
-          setPartnerBlurred(true);
+          setPartnerBlurred(!autoUnblurRef.current);
           setNsfwAlert(false);
           break;
         }
         case 'matched': {
           setStatus('matched');
-          setPartnerBlurred(true);
+          setPartnerBlurred(!autoUnblurRef.current);
           setNsfwAlert(false);
           setCanReportRecent(true);
           setCommonInterests(sig.commonInterests || []);
@@ -284,7 +293,7 @@ export function Chat({
     triggerHapticTap();
 
     webrtc.closePeerConnection(true);
-    setPartnerBlurred(true);
+    setPartnerBlurred(!autoUnblurRef.current);
     setNsfwAlert(false);
     setCommonInterests([]);
     setMobileChatOpen(false);
@@ -605,14 +614,23 @@ export function Chat({
                       <button
                         type="button"
                         data-testid="unblur-video-btn"
-                        onClick={() => setPartnerBlurred(false)}
+                        onClick={() => {
+                          setPartnerBlurred(false);
+                          setAutoUnblur(true);
+                          autoUnblurRef.current = true;
+                          try {
+                            window.sessionStorage.setItem('hothat_auto_unblur', 'true');
+                          } catch {
+                            // ignore
+                          }
+                        }}
                         className="flex flex-col items-center gap-2 rounded-3xl border border-white/15 bg-black/60 px-6 py-4 backdrop-blur-md transition hover:bg-black/80 active:scale-[0.95]"
                       >
                         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-white">
                           <Eye className="h-5 w-5" />
                         </span>
                         <span className="text-sm font-bold text-white">Tap to Unblur</span>
-                        <span className="text-[11px] text-slate-300">নিরাপত্তার জন্য ব্লার করা</span>
+                        <span className="text-[11px] text-slate-300">একবার ট্যাপ করলেই পরের ম্যাচ ক্লিয়ার থাকবে</span>
                       </button>
                     </div>
                   )}
@@ -679,7 +697,17 @@ export function Chat({
                 {status === 'matched' && webrtc.remoteStream && !partnerBlurred && (
                   <button
                     type="button"
-                    onClick={() => setPartnerBlurred(true)}
+                    onClick={() => {
+                      setPartnerBlurred(true);
+                      setAutoUnblur(false);
+                      autoUnblurRef.current = false;
+                      try {
+                        window.sessionStorage.setItem('hothat_auto_unblur', 'false');
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    title="Re-enable Safety Blur"
                     aria-label="Re-blur video"
                     className="rounded-full bg-black/55 p-1.5 text-slate-200 backdrop-blur-md transition hover:bg-black/75 active:scale-[0.95]"
                   >
